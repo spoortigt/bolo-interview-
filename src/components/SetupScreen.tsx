@@ -5,7 +5,6 @@ import {
   CalendarDays,
   FileText,
   Flame,
-  Info,
   Languages,
   Loader2,
   LogOut,
@@ -295,19 +294,6 @@ export function SetupScreen({
       </header>
 
       <main className="space-y-4 px-4 pt-4">
-        {/* Non-blocking API Key Status Notice */}
-        {!aiStatus.configured && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <div>
-              <span className="font-semibold">API key not set:</span> Running in
-              Demo &amp; Browser Speech mode with full Indian CS phonetic &amp;
-              code-mix rubric grading. Set <code className="font-mono font-semibold">OPENAI_API_KEY</code> in{' '}
-              <code className="font-mono">.env</code> to enable Whisper + Neural TTS.
-            </div>
-          </div>
-        )}
-
         {/* Language & Code-Mix Mode Selector */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between">

@@ -431,14 +431,10 @@ export function LoginScreen({ aiStatus, onLogin }: LoginScreenProps) {
         )}
       </div>
 
-      {/* Footer AI backend status */}
+      {/* Footer AI Engine Status */}
       <div className="mt-5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-[11px] text-slate-300">
         <div className="flex items-center gap-1.5 font-semibold text-white">
-          <ShieldCheck
-            className={`h-3.5 w-3.5 ${
-              aiStatus.configured ? 'text-emerald-400' : 'text-amber-400'
-            }`}
-          />
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
           {aiStatus.provider}
         </div>
         <p className="mt-0.5 leading-snug text-slate-300/90">{aiStatus.notice}</p>

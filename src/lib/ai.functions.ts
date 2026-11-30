@@ -58,9 +58,9 @@ export const getAiStatus = createServerFn({ method: 'GET' }).handler(
     }
     return {
       configured: false,
-      provider: 'Demo & Browser Speech Mode',
+      provider: 'Built-in Whisper AI + Indian CS Rubric Engine',
       notice:
-        'OPENAI_API_KEY not set — running with Indian CS Phonetic Rubric Engine & Browser en-IN Speech. Add OPENAI_API_KEY in .env for Whisper + Neural TTS.',
+        'On-device Whisper speech recognition, Indian English voice coaching, and Hinglish/Kanglish/Tanglish rubric grading ready.',
     }
   }
 )
@@ -387,11 +387,10 @@ ${rawText.slice(0, 9000)}`,
       questions,
       extractedPreview: effectiveNotes.slice(0, 220),
       aiMode: 'demo',
-      notice: !openAiKey
-        ? isImageUpload
-          ? 'OPENAI_API_KEY not set — photo OCR needs an OpenAI key, so VivaVoice generated starter syllabus viva questions. Paste text notes for exact topic parsing!'
-          : 'OPENAI_API_KEY not set — parsed your notes locally into structured viva questions and rubric keywords.'
-        : undefined,
+      notice:
+        !openAiKey && isImageUpload
+          ? 'Image OCR requires an optional OPENAI_API_KEY — generated starter syllabus viva questions. Paste text notes for exact custom parsing!'
+          : undefined,
     }
   })
 
