@@ -1,6 +1,9 @@
-# VivaVoice — Indian CS Lab Viva & Placement Voice Coach
+A voice-first AI viva and interview coach for students who think in their mother tongue but freeze when explaining in English.
 
-A mobile-first (`max-w-md mx-auto`) voice practice web app built with **React 19**, **TanStack Start**, and **Tailwind CSS v4** for engineering and computer science students in India preparing for semester lab vivas and campus placement interviews.
+Answer the way you think (Hinglish, Kanglish, Tanglish or Indian English). Bolo-Prep checks your technical logic, then coaches you into clear, interview-ready English, out loud, until it sticks.
+
+Built for the Scaler × Wispr Flow Hackathon.
+
 
 ## Key Features
 
