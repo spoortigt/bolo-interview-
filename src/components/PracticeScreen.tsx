@@ -68,6 +68,7 @@ export function PracticeScreen({
   // Recording UI state
   const [elapsedMs, setElapsedMs] = useState(0)
   const [bars, setBars] = useState<number[]>(() => new Array(24).fill(0.14))
+  const [voiceDetected, setVoiceDetected] = useState(false)
   const [liveCaption, setLiveCaption] = useState('')
   const [micAlert, setMicAlert] = useState<string | null>(null)
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null)
@@ -164,12 +165,16 @@ export function PracticeScreen({
     setMicAlert(null)
     setLiveCaption('')
     setElapsedMs(0)
+    setVoiceDetected(false)
     setBars(new Array(24).fill(0.14))
 
     try {
       await audioRecorder.start(langOption.sttLang, {
         onTick: (ms) => setElapsedMs(ms),
-        onLevels: (nextBars) => setBars(nextBars),
+        onLevels: (nextBars, rms) => {
+          setBars(nextBars)
+          if (rms > 0.012) setVoiceDetected(true)
+        },
         onLiveCaption: (text) => setLiveCaption(text),
         onError: (msg) => setMicAlert(msg),
       })
@@ -275,9 +280,10 @@ export function PracticeScreen({
       return
     }
 
-    // Preserve playable recording URL so student can verify their own spoken audio
-    if (rec.blob) {
-      const nextUrl = URL.createObjectURL(rec.blob)
+    // Preserve playable WAV (preferred, universal) or WebM recording URL so student can verify their spoken audio
+    const playableBlob = rec.wavBlob ?? rec.blob
+    if (playableBlob) {
+      const nextUrl = URL.createObjectURL(playableBlob)
       setRecordedAudioUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev)
         return nextUrl
@@ -291,14 +297,14 @@ export function PracticeScreen({
     let resolvedTranscript = rec.clientTranscript.trim()
 
     // When OPENAI_API_KEY is not configured and browser SpeechRecognition didn't capture words
-    // (e.g. Brave blocks Google's cloud Speech API), run real local Whisper AI directly in-browser!
-    if (!aiStatus.configured && !resolvedTranscript && rec.blob) {
+    // (e.g. Brave blocks Google's cloud Speech API), run real local Whisper AI directly on captured 16kHz PCM!
+    if (!aiStatus.configured && !resolvedTranscript && (rec.pcm16k || rec.blob)) {
       try {
         setProcessingMessage(
           'Transcribing your real voice with local Whisper AI...'
         )
         resolvedTranscript = await transcribeAudioLocally(
-          rec.blob,
+          { pcm16k: rec.pcm16k, blob: rec.wavBlob ?? rec.blob },
           languageMode,
           (update) => {
             setProcessingMessage(update.message)
@@ -647,7 +653,11 @@ export function PracticeScreen({
         {/* STAGE 2: Recording Active (Tab-Shift Safe) */}
         {stage === 'recording' && (
           <section className="space-y-3">
-            <WaveformVisualizer bars={bars} elapsedMs={elapsedMs} />
+            <WaveformVisualizer
+              bars={bars}
+              elapsedMs={elapsedMs}
+              voiceDetected={voiceDetected}
+            />
 
             {liveCaption && (
               <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-600">

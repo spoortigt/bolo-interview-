@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
-const TRANSFORMERS_CDN =
-  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2'
+const TRANSFORMERS_ESM_CDN =
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/+esm'
 
 type TranscriberFn = (
   audio: Float32Array,
@@ -11,16 +11,38 @@ type TranscriberFn = (
 let transcriberPromise: Promise<TranscriberFn> | null = null
 
 async function loadTransformersModule() {
-  const mod = (await import(/* @vite-ignore */ TRANSFORMERS_CDN)) as {
-    env: { allowLocalModels: boolean; useBrowserCache: boolean }
+  const mod = (await import(/* @vite-ignore */ TRANSFORMERS_ESM_CDN)) as {
+    env: {
+      allowLocalModels: boolean
+      useBrowserCache: boolean
+      backends?: {
+        onnx?: {
+          wasm?: {
+            numThreads?: number
+            proxy?: boolean
+          }
+        }
+      }
+    }
     pipeline: (
       task: string,
       model: string,
       options?: Record<string, unknown>
     ) => Promise<unknown>
   }
+
+  if (typeof mod.pipeline !== 'function') {
+    throw new Error('Whisper runtime failed to expose pipeline() from CDN')
+  }
+
   mod.env.allowLocalModels = false
   mod.env.useBrowserCache = true
+  // Single-threaded WASM works reliably across Brave/Chrome/Edge without COOP/COEP SharedArrayBuffer headers
+  if (mod.env.backends?.onnx?.wasm) {
+    mod.env.backends.onnx.wasm.numThreads = 1
+    mod.env.backends.onnx.wasm.proxy = false
+  }
+
   return mod
 }
 

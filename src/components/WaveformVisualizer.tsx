@@ -3,6 +3,7 @@ import { ShieldCheck } from 'lucide-react'
 interface WaveformVisualizerProps {
   bars: number[]
   elapsedMs: number
+  voiceDetected?: boolean
 }
 
 function formatTimer(ms: number): string {
@@ -15,6 +16,7 @@ function formatTimer(ms: number): string {
 export function WaveformVisualizer({
   bars,
   elapsedMs,
+  voiceDetected = false,
 }: WaveformVisualizerProps) {
   return (
     <div className="rounded-2xl border border-rose-200 bg-gradient-to-b from-rose-50/80 to-white p-4">
@@ -22,7 +24,7 @@ export function WaveformVisualizer({
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
           <span className="text-xs font-bold uppercase tracking-wider text-rose-700">
-            Recording Answer
+            {voiceDetected ? 'Mic Hearing Voice ✓' : 'Listening... Speak Now'}
           </span>
         </div>
         <span className="rounded-lg bg-slate-900 px-2.5 py-1 font-mono text-sm font-bold text-white">

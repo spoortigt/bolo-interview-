@@ -1,8 +1,7 @@
 /**
  * Client-only Local Whisper STT engine
  * Runs real OpenAI Whisper (whisper-tiny ONNX/WASM) inside a dedicated Web Worker
- * so voice transcription works accurately in Brave, Chrome, Edge, and Firefox
- * with ZERO API keys and ZERO Google cloud SpeechRecognition blocks.
+ * using direct 16kHz mono PCM captured from the microphone (no flaky WebM decodeAudioData).
  */
 
 export interface WhisperProgressUpdate {
@@ -26,10 +25,6 @@ function getWhisperWorker(): Worker {
   return workerInstance
 }
 
-/**
- * Decodes any recorded browser audio Blob (audio/webm;codecs=opus, ogg, mp4)
- * into a 16kHz mono Float32Array suitable for Whisper.
- */
 async function decodeBlobTo16kMono(blob: Blob): Promise<Float32Array> {
   const arrayBuffer = await blob.arrayBuffer()
   const AudioCtx =
@@ -50,29 +45,14 @@ async function decodeBlobTo16kMono(blob: Blob): Promise<Float32Array> {
     source.start(0)
 
     const rendered = await offlineCtx.startRendering()
-    const channelData = rendered.getChannelData(0)
-
-    // Gently normalize quiet laptop/phone mic recordings so Whisper catches soft speech clearly
-    let peak = 0
-    for (let i = 0; i < channelData.length; i++) {
-      const abs = Math.abs(channelData[i])
-      if (abs > peak) peak = abs
-    }
-
-    const out = new Float32Array(channelData.length)
-    const gain = peak > 0.005 && peak < 0.7 ? Math.min(4, 0.85 / peak) : 1
-    for (let i = 0; i < channelData.length; i++) {
-      out[i] = Math.max(-1, Math.min(1, channelData[i] * gain))
-    }
-
-    return out
+    return new Float32Array(rendered.getChannelData(0))
   } finally {
     await decodeCtx.close().catch(() => {})
   }
 }
 
 export async function transcribeAudioLocally(
-  blob: Blob,
+  input: { pcm16k?: Float32Array | null; blob?: Blob | null },
   languageMode: string,
   onProgress?: (update: WhisperProgressUpdate) => void
 ): Promise<string> {
@@ -81,7 +61,15 @@ export async function transcribeAudioLocally(
     message: 'Preparing 16kHz audio for local Whisper AI...',
   })
 
-  const audioFloat32 = await decodeBlobTo16kMono(blob)
+  let audioFloat32: Float32Array
+  if (input.pcm16k && input.pcm16k.length > 0) {
+    audioFloat32 = new Float32Array(input.pcm16k)
+  } else if (input.blob) {
+    audioFloat32 = await decodeBlobTo16kMono(input.blob)
+  } else {
+    throw new Error('No microphone audio samples were captured')
+  }
+
   const worker = getWhisperWorker()
   const id = ++requestCounter
 
@@ -123,10 +111,9 @@ export async function transcribeAudioLocally(
       if (msg.type === 'result' && msg.id === id) {
         worker.removeEventListener('message', handleMessage)
         worker.removeEventListener('error', handleError)
-        // Clean common Whisper bracket artifacts like [BLANK_AUDIO] or (silence)
         const cleaned = (msg.text ?? '')
           .replace(/\[[^\]]*\]/g, '')
-          .replace(/\((?:silence|music|noise|background noise|inaudible)\)/gi, '')
+          .replace(/\((?:silence|music|noise|background noise|inaudible|blank audio)\)/gi, '')
           .replace(/\s+/g, ' ')
           .trim()
         resolve(cleaned)
