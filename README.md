@@ -17,6 +17,7 @@ A mobile-first (`max-w-md mx-auto`) voice practice web app built with **React 19
   - Web Audio **300Hz–3400Hz bandpass pre-filter** attenuates ceiling fan hum and canteen chatter (`audio/webm;codecs=opus`).
   - Inline **Web Worker (`setInterval`)** timer decoupled from `requestAnimationFrame` so switching tabs to peek at notes never freezes capture.
   - Discards accidental mic taps (< 1.5s) or silence cleanly unpenalized, and lets students play back their recorded voice.
+- **Proper English Answer — Listen & Repeat Practice**: After analyzing any answer (even if spoken in Hinglish, Kanglish, or Tanglish), VivaVoice automatically speaks the complete, interview-ready **Proper English model answer** aloud with **Normal (`1.0×`)** and **Slow (`0.8×`)** playback plus an interactive **Repeat in English** mic that highlights matched English words and computes an English Practice Match % so students continuously improve their spoken English.
 - **Tap-to-Fix Editable Transcript**: Underlines low-confidence words (`"Background noise detected. Tap any word to edit before scoring."`). Tapping any word opens an inline editor that recalculates rubric coverage and score immediately without re-recording.
 - **Motivation & Persistence**: XP (`+10/point`, `+20/perfect`, `+25/completion`), 5 progression levels (`Beginner` → `Interview Ready`), daily streak counter, personal bests, and custom sets persisted in `localStorage`.
 
@@ -49,6 +50,20 @@ Copy `.env.example` to `.env` only if you want to enable live OpenAI Whisper STT
 
 ```bash
 cp .env.example .env
+```
+
+### Deploy to Cloudflare Workers (Optional)
+
+```bash
+npx wrangler login
+NITRO_PRESET=cloudflare_module npm run build
+npx wrangler deploy --config .output/server/wrangler.json
+```
+
+Store any optional OpenAI key securely as an encrypted Cloudflare Worker secret (never in git):
+
+```bash
+npx wrangler secret put OPENAI_API_KEY --name vivavoice
 ```
 
 ---
