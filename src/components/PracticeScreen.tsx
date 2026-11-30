@@ -25,8 +25,10 @@ import { LANGUAGE_OPTIONS } from '@/data/curatedTopics'
 import { generateQuestionSpeech, transcribeAndScore } from '@/lib/ai.functions'
 import { audioRecorder, blobToBase64 } from '@/lib/audioRecorder'
 import {
+  evaluateEnglishRepetition,
   evaluateTranscriptLocally,
   getDemoTranscriptForQuestion,
+  type EnglishRepetitionResult,
 } from '@/lib/evaluator'
 import { transcribeAudioLocally } from '@/lib/localWhisper'
 import { speakText, stopSpeaking } from '@/lib/tts'
@@ -87,6 +89,15 @@ export function PracticeScreen({
   const [attemptsOnCurrent, setAttemptsOnCurrent] = useState(0)
   const [records, setRecords] = useState<SessionQuestionRecord[]>([])
 
+  // Proper English repeat-after-me practice state
+  const [repeatState, setRepeatState] = useState<
+    'idle' | 'recording' | 'checking'
+  >('idle')
+  const [repeatVoiceDetected, setRepeatVoiceDetected] = useState(false)
+  const [repeatResult, setRepeatResult] =
+    useState<EnglishRepetitionResult | null>(null)
+  const [repeatError, setRepeatError] = useState<string | null>(null)
+
   const speechReqIdRef = useRef(0)
 
   const currentQuestion = questions[currentIndex]
@@ -137,6 +148,10 @@ export function PracticeScreen({
     setAttemptsOnCurrent(0)
     setElapsedMs(0)
     setProcessingPercent(null)
+    setRepeatState('idle')
+    setRepeatResult(null)
+    setRepeatError(null)
+    setRepeatVoiceDetected(false)
     setRecordedAudioUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev)
       return null
@@ -233,15 +248,32 @@ export function PracticeScreen({
 
       setEvaluation(result)
       setAttemptsOnCurrent((n) => n + 1)
+      setRepeatState('idle')
+      setRepeatResult(null)
+      setRepeatError(null)
       setStage('feedback')
 
-      // Automatically play 2-sentence spoken critique via TTS
+      // Automatically play 2-sentence critique, then repeat the proper English model answer aloud for practice
       if (!muted) {
         speakText(result.feedbackText, {
           audioDataUrl: result.feedbackAudioUrl,
           muted,
           onStart: () => setIsSpeaking(true),
-          onEnd: () => setIsSpeaking(false),
+          onEnd: () => {
+            if (result.modelEnglishAnswer) {
+              speakText(
+                `Now listen to the proper English answer and try repeating it: ${result.modelEnglishAnswer}`,
+                {
+                  muted: false,
+                  rate: 0.92,
+                  onStart: () => setIsSpeaking(true),
+                  onEnd: () => setIsSpeaking(false),
+                }
+              )
+            } else {
+              setIsSpeaking(false)
+            }
+          },
         })
       }
     } catch {
@@ -400,6 +432,7 @@ export function PracticeScreen({
       totalQuestions: questions.length,
       existingTokens: nextTokens,
       feedbackAudioUrl: null,
+      modelEnglishAnswer: evaluation.modelEnglishAnswer,
     })
 
     setEvaluation(recalculated)
@@ -407,11 +440,81 @@ export function PracticeScreen({
     setTimeout(() => setRecalcToast(false), 2200)
   }
 
+  const handleStartEnglishRepeat = async () => {
+    stopSpeaking()
+    setIsSpeaking(false)
+    setRepeatError(null)
+    setRepeatVoiceDetected(false)
+    try {
+      await audioRecorder.start('en-IN', {
+        onTick: () => {},
+        onLevels: (_bars, rms) => {
+          if (rms > 0.012) setRepeatVoiceDetected(true)
+        },
+        onError: (msg) => setRepeatError(msg),
+      })
+      setRepeatState('recording')
+    } catch (err) {
+      setRepeatError(
+        err instanceof Error
+          ? err.message
+          : 'Microphone permission denied. Please allow mic access to practice repeating in English.'
+      )
+      setRepeatState('idle')
+    }
+  }
+
+  const handleStopEnglishRepeat = async () => {
+    if (!evaluation) return
+    const rec = await audioRecorder.stop()
+    if (rec.tooShortOrSilent) {
+      setRepeatState('idle')
+      setRepeatError("I couldn't hear your repetition clearly. Tap Repeat in English and speak aloud.")
+      return
+    }
+
+    setRepeatState('checking')
+    setRepeatError(null)
+    try {
+      let spoken = rec.clientTranscript.trim()
+      if (!spoken && (rec.pcm16k || rec.wavBlob || rec.blob)) {
+        spoken = await transcribeAudioLocally(
+          { pcm16k: rec.pcm16k, blob: rec.wavBlob ?? rec.blob },
+          'indian-english'
+        )
+      }
+      if (!spoken) {
+        setRepeatError(
+          "Couldn't detect clear English words. Listen at 0.82× speed and try speaking closer to the mic."
+        )
+        setRepeatState('idle')
+        return
+      }
+      const checked = evaluateEnglishRepetition(
+        spoken,
+        evaluation.modelEnglishAnswer
+      )
+      setRepeatResult(checked)
+    } catch (err) {
+      setRepeatError(
+        err instanceof Error
+          ? err.message
+          : 'Could not transcribe repetition right now.'
+      )
+    } finally {
+      setRepeatState('idle')
+    }
+  }
+
   const handleTryAgain = () => {
     stopSpeaking()
+    void audioRecorder.cancel()
     setEvaluation(null)
     setMicAlert(null)
     setLiveCaption('')
+    setRepeatState('idle')
+    setRepeatResult(null)
+    setRepeatError(null)
     setStage('ready')
   }
 
@@ -826,6 +929,133 @@ export function PracticeScreen({
               <p className="mt-2 text-xs leading-relaxed font-medium text-indigo-950">
                 &ldquo;{evaluation.feedbackText}&rdquo;
               </p>
+            </div>
+
+            {/* Proper English Answer — Listen & Repeat Practice Card */}
+            <div className="rounded-2xl border border-emerald-200 bg-gradient-to-b from-emerald-50/80 to-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Proper English Answer • Practice Speaking
+                  </span>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Listen to the interview-ready English answer and repeat it aloud to sharpen your English
+                  </p>
+                </div>
+              </div>
+
+              {/* Proper English Model Answer (highlights matched words after repeating) */}
+              <div className="mt-3 rounded-xl border border-emerald-200/80 bg-white p-3 text-xs leading-relaxed text-slate-800">
+                {repeatResult ? (
+                  <p className="flex flex-wrap gap-x-1 gap-y-1">
+                    {repeatResult.wordResults.map((item, idx) => (
+                      <span
+                        key={`${idx}-${item.word}`}
+                        className={
+                          item.matched
+                            ? 'rounded bg-emerald-100 px-1 font-semibold text-emerald-900'
+                            : 'text-slate-400'
+                        }
+                      >
+                        {item.word}
+                      </span>
+                    ))}
+                  </p>
+                ) : (
+                  <p className="font-medium text-slate-800">
+                    &ldquo;{evaluation.modelEnglishAnswer}&rdquo;
+                  </p>
+                )}
+              </div>
+
+              {/* Playback Speed Controls + Repeat After Me Mic */}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakText(evaluation.modelEnglishAnswer, {
+                      muted: false,
+                      rate: 0.96,
+                      onStart: () => setIsSpeaking(true),
+                      onEnd: () => setIsSpeaking(false),
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[11px] font-bold text-emerald-800 shadow-2xs transition hover:bg-emerald-50"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  Listen (1.0×)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakText(evaluation.modelEnglishAnswer, {
+                      muted: false,
+                      rate: 0.8,
+                      onStart: () => setIsSpeaking(true),
+                      onEnd: () => setIsSpeaking(false),
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-[11px] font-bold text-emerald-800 shadow-2xs transition hover:bg-emerald-50"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  Slow (0.8×)
+                </button>
+
+                {repeatState === 'idle' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleStartEnglishRepeat()}
+                    className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-[11px] font-bold text-white shadow-sm transition hover:bg-emerald-700"
+                  >
+                    <Mic className="h-3.5 w-3.5" />
+                    {repeatResult ? 'Repeat Again' : 'Repeat in English'}
+                  </button>
+                )}
+
+                {repeatState === 'recording' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleStopEnglishRepeat()}
+                    className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-[11px] font-bold text-white shadow-sm animate-pulse hover:bg-rose-700"
+                  >
+                    <Square className="h-3 w-3 fill-white" />
+                    {repeatVoiceDetected ? 'Hearing You ✓ • Stop' : 'Speaking... Stop'}
+                  </button>
+                )}
+
+                {repeatState === 'checking' && (
+                  <span className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-600">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Checking English...
+                  </span>
+                )}
+              </div>
+
+              {repeatError && (
+                <p className="mt-2.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
+                  {repeatError}
+                </p>
+              )}
+
+              {repeatResult && (
+                <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-emerald-900">
+                      English Practice Match
+                    </span>
+                    <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                      {repeatResult.matchPct}%
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-emerald-900">
+                    {repeatResult.feedback}
+                  </p>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    You said: &ldquo;{repeatResult.spokenText}&rdquo;
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Rubric Checklist (Covered Green ✓ / Missed Grey) */}

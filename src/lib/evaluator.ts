@@ -363,6 +363,94 @@ export function buildSpokenCritique(params: {
   return `Nice attempt, though the key rubric point ${shortLabel(missedPoints[0] ?? 'core definition')} was missing. Tap Try Again or check the hint to sharpen your explanation.`
 }
 
+export function buildModelEnglishAnswer(question: VivaQuestion): string {
+  // Build a fluent, interview-ready spoken English answer incorporating every rubric point cleanly
+  const points = question.rubric.map((r) => {
+    const cleaned = r.label.trim().replace(/\.$/, '')
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+  })
+
+  if (points.length === 0) {
+    return question.hint || 'State the core definition clearly, explain how it works step by step, and give one practical example.'
+  }
+
+  if (points.length === 1) {
+    return `To answer clearly in an interview: ${points[0]}.`
+  }
+
+  const first = points[0]
+  const middle = points.slice(1, -1)
+  const last = points[points.length - 1]
+
+  const sentences: string[] = [`First, ${first.charAt(0).toLowerCase()}${first.slice(1)}.`]
+  if (middle.length > 0) {
+    const middleJoined = middle
+      .map((m) => `${m.charAt(0).toLowerCase()}${m.slice(1)}`)
+      .join(', and ')
+    sentences.push(`Additionally, ${middleJoined}.`)
+  }
+  sentences.push(`Finally, ${last.charAt(0).toLowerCase()}${last.slice(1)}.`)
+
+  return sentences.join(' ')
+}
+
+export interface EnglishRepetitionResult {
+  spokenText: string
+  matchPct: number
+  wordResults: Array<{ word: string; matched: boolean }>
+  feedback: string
+}
+
+export function evaluateEnglishRepetition(
+  spokenText: string,
+  modelAnswer: string
+): EnglishRepetitionResult {
+  const { normalized } = normalizeIndianTechnicalSpeech(spokenText)
+  const spokenSet = new Set(
+    normalized
+      .replace(/[^a-z0-9\s-]/gi, ' ')
+      .split(/\s+/)
+      .filter(Boolean)
+  )
+
+  const modelWords = modelAnswer.trim().split(/\s+/).filter(Boolean)
+  let totalMeaningful = 0
+  let matchedMeaningful = 0
+
+  const wordResults = modelWords.map((word) => {
+    const clean = word.replace(/[^a-z0-9-]/gi, '').toLowerCase()
+    const isShortConnector = clean.length <= 2
+    const matched = clean.length === 0 || spokenSet.has(clean)
+    if (!isShortConnector && clean.length > 0) {
+      totalMeaningful++
+      if (matched) matchedMeaningful++
+    }
+    return { word, matched }
+  })
+
+  const matchPct =
+    totalMeaningful > 0
+      ? Math.round((matchedMeaningful / totalMeaningful) * 100)
+      : 0
+
+  let feedback =
+    'Good practice! Listen at 0.82× speed and repeat the highlighted words smoothly.'
+  if (matchPct >= 85) {
+    feedback =
+      'Excellent spoken English! Your phrasing and technical vocabulary sounded confident and interview-ready.'
+  } else if (matchPct >= 60) {
+    feedback =
+      'Nice improvement! Try repeating one more time to nail the remaining grey words smoothly.'
+  }
+
+  return {
+    spokenText: spokenText.trim(),
+    matchPct,
+    wordResults,
+    feedback,
+  }
+}
+
 export function evaluateTranscriptLocally(params: {
   transcript: string
   question: VivaQuestion
@@ -374,6 +462,7 @@ export function evaluateTranscriptLocally(params: {
   totalQuestions?: number
   existingTokens?: TranscriptToken[]
   feedbackAudioUrl?: string | null
+  modelEnglishAnswer?: string
 }): EvaluationResult {
   const {
     transcript,
@@ -386,6 +475,7 @@ export function evaluateTranscriptLocally(params: {
     totalQuestions = 5,
     existingTokens,
     feedbackAudioUrl = null,
+    modelEnglishAnswer,
   } = params
 
   const cleanTranscript = transcript.trim()
@@ -445,6 +535,7 @@ export function evaluateTranscriptLocally(params: {
     fillersFound,
     feedbackText,
     feedbackAudioUrl,
+    modelEnglishAnswer: modelEnglishAnswer ?? buildModelEnglishAnswer(question),
     score,
     lowConfidenceDetected,
     noiseDetected,

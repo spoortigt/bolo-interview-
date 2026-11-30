@@ -75,6 +75,7 @@ export interface EvaluationResult {
   fillersFound: string[]
   feedbackText: string
   feedbackAudioUrl: string | null
+  modelEnglishAnswer: string
   score: number
   lowConfidenceDetected: boolean
   noiseDetected: boolean

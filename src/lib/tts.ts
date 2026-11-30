@@ -46,6 +46,7 @@ export function speakText(
   options?: {
     audioDataUrl?: string | null
     muted?: boolean
+    rate?: number
     onStart?: () => void
     onEnd?: () => void
   }
@@ -56,8 +57,12 @@ export function speakText(
     return
   }
 
-  // Prefer server-synthesized neural TTS audio when available
-  if (options?.audioDataUrl && typeof Audio !== 'undefined') {
+  // Prefer server-synthesized neural TTS audio when available (at normal rate)
+  if (
+    options?.audioDataUrl &&
+    (!options.rate || options.rate === 1) &&
+    typeof Audio !== 'undefined'
+  ) {
     const audio = new Audio(options.audioDataUrl)
     currentAudioEl = audio
     audio.onplay = () => options.onStart?.()
@@ -82,6 +87,7 @@ export function speakText(
 function speakWithBrowserSynthesis(
   text: string,
   options?: {
+    rate?: number
     onStart?: () => void
     onEnd?: () => void
   }
@@ -94,7 +100,7 @@ function speakWithBrowserSynthesis(
   try {
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = 'en-IN'
-    utterance.rate = 0.98
+    utterance.rate = options?.rate ?? 0.96
     utterance.pitch = 1.0
 
     const voice = pickIndianEnglishVoice()

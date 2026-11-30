@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { CURATED_TOPICS, LANGUAGE_OPTIONS } from '@/data/curatedTopics'
 import {
+  buildModelEnglishAnswer,
   buildSpokenCritique,
   detectFillers,
   evaluateTranscriptLocally,
@@ -665,6 +666,7 @@ export const transcribeAndScore = createServerFn({ method: 'POST' })
         feedbackText:
           "I couldn't catch clear words from that recording. Please tap Try Again and speak a bit closer to the microphone.",
         feedbackAudioUrl: null,
+        modelEnglishAnswer: buildModelEnglishAnswer(data.question),
         score: 0,
         lowConfidenceDetected: true,
         noiseDetected: true,
@@ -702,7 +704,8 @@ CRITICAL RULES:
                     ? 'Let us check your final viva score summary!'
                     : `Let's move to question ${data.questionIndex + 2}.`
                 }"
-5. Return JSON: { "coveredPoints": string[], "missedPoints": string[], "feedbackText": string, "lowConfidenceWords": string[] }.`,
+5. Also generate "modelEnglishAnswer": a crisp, natural, grammatically polished 2-3 sentence spoken answer in clear professional English covering ALL rubric points so the student can listen and repeat it to practice their interview English.
+6. Return JSON: { "coveredPoints": string[], "missedPoints": string[], "feedbackText": string, "modelEnglishAnswer": string, "lowConfidenceWords": string[] }.`,
               },
               {
                 role: 'user',
@@ -726,6 +729,7 @@ CRITICAL RULES:
               coveredPoints?: string[]
               missedPoints?: string[]
               feedbackText?: string
+              modelEnglishAnswer?: string
               lowConfidenceWords?: string[]
             }
 
@@ -786,6 +790,9 @@ CRITICAL RULES:
               fillersFound,
               feedbackText,
               feedbackAudioUrl,
+              modelEnglishAnswer:
+                graded.modelEnglishAnswer?.trim() ||
+                buildModelEnglishAnswer(data.question),
               score,
               lowConfidenceDetected:
                 noiseDetected || tokens.some((t) => t.isLowConfidence),
