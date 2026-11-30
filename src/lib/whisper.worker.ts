@@ -1,8 +1,7 @@
 /// <reference lib="webworker" />
-import { env, pipeline } from '@huggingface/transformers'
 
-env.allowLocalModels = false
-env.useBrowserCache = true
+const TRANSFORMERS_CDN =
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2'
 
 type TranscriberFn = (
   audio: Float32Array,
@@ -11,11 +10,26 @@ type TranscriberFn = (
 
 let transcriberPromise: Promise<TranscriberFn> | null = null
 
+async function loadTransformersModule() {
+  const mod = (await import(/* @vite-ignore */ TRANSFORMERS_CDN)) as {
+    env: { allowLocalModels: boolean; useBrowserCache: boolean }
+    pipeline: (
+      task: string,
+      model: string,
+      options?: Record<string, unknown>
+    ) => Promise<unknown>
+  }
+  mod.env.allowLocalModels = false
+  mod.env.useBrowserCache = true
+  return mod
+}
+
 async function getTranscriber(
   onProgress: (info: { status?: string; progress?: number; file?: string }) => void
 ): Promise<TranscriberFn> {
   if (!transcriberPromise) {
     transcriberPromise = (async () => {
+      const { pipeline } = await loadTransformersModule()
       try {
         const pipe = await pipeline(
           'automatic-speech-recognition',
@@ -37,7 +51,6 @@ async function getTranscriber(
         )
         return pipe as unknown as TranscriberFn
       } catch {
-        // Fallback to Xenova/whisper-tiny if onnx-community variant fails
         const pipe = await pipeline(
           'automatic-speech-recognition',
           'Xenova/whisper-tiny',

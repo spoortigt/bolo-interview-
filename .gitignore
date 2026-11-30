@@ -1,6 +1,8 @@
 node_modules
 .output
 .tanstack
+.wrangler
+.dev.vars*
 dist
 .env
 .env.local

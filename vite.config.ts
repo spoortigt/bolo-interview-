@@ -18,7 +18,20 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     tanstackStart(),
-    nitro(),
+    nitro({
+      cloudflare: {
+        wrangler: {
+          name: 'vivavoice',
+          compatibility_flags: ['nodejs_compat'],
+          observability: {
+            enabled: true,
+            traces: {
+              enabled: true,
+            },
+          },
+        },
+      },
+    }),
     viteReact(),
   ],
 })
