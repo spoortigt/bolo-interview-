@@ -1,4 +1,4 @@
-A voice-first AI viva and interview coach for students who think in their mother tongue but freeze when explaining in English.
+##A voice-first AI viva and interview coach for students who think in their mother tongue but freeze when explaining in English.
 
 Answer the way you think (Hinglish, Kanglish, Tanglish or Indian English). Bolo-Prep checks your technical logic, then coaches you into clear, interview-ready English, out loud, until it sticks.
 
